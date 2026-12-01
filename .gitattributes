@@ -1,1 +1,2 @@
-*.html linguist-vendored
+src/ui.html linguist-vendored
+src/ui.html linguist-detectable=false
