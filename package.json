@@ -1,13 +1,15 @@
 {
   "name": "ecom-ai-triage-agent",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker e-commerce AI support and workflow triage agent powered by Gemini 3.6 Flash with automatic failover, structured JSON webhooks, and prompt-injection guardrails.",
+  "description": "Cloudflare Worker e-commerce AI support and order triage agent powered by Gemini 3.6 Flash with Gemini 3.5 Flash Lite failover, native rate limiting, structured JSON webhooks, and deterministic security guardrails.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tests/smoke.mjs"
+    "dry-run": "wrangler deploy --dry-run",
+    "test": "node tests/smoke.mjs",
+    "test:live": "node tests/smoke.mjs --live"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

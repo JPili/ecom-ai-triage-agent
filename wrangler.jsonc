@@ -5,5 +5,15 @@
   "workers_dev": true,
   "observability": {
     "enabled": true
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 25,
+        "period": 60
+      }
+    }
+  ]
 }

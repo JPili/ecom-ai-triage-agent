@@ -1,74 +1,89 @@
-# Northwind AI Support & Triage Agent
+# Northwind AI Support & Order Triage Agent
 
 Live zero-login demo: **[ecom-ai-triage-demo.statutorytelemetry.workers.dev](https://ecom-ai-triage-demo.statutorytelemetry.workers.dev)**
 
-A production-pattern e-commerce AI support and workflow triage agent built on **Cloudflare Workers** and the **Google Gemini API** (`gemini-3.6-flash` primary with automatic `gemini-2.5-flash-lite` failover).
+A production-pattern e-commerce AI support and order triage desk running on **Cloudflare Workers** and the **Google Gemini API** (`gemini-3.6-flash` primary with automatic `gemini-3.5-flash-lite` failover).
 
-Rather than returning free-form chat text, every customer turn is grounded against structured store data (orders, SKUs, and policies) and constrained via JSON `responseSchema` so downstream automation tools (**n8n, Make, Zapier, Shopify, or Slack**) receive a deterministic webhook payload alongside the customer reply.
+Every customer turn passes through a deterministic pre-LLM security gate, strict anti-leakage retrieval over store orders, SKUs, and policies, Gemini structured JSON generation (`responseSchema`, `thinkingLevel: "minimal"`), and post-LLM server policy enforcement so downstream automations (**n8n, Make, Zapier, Shopify, or Slack**) receive a predictable webhook payload alongside the grounded customer reply.
 
 ## Architecture
 
 ```text
 Customer Message (Browser UI or POST /api/chat)
   |
-  +--> Edge IP Rate Limit (Cloudflare Cache API: 40 req / 10 min)
-  +--> Grounded Retrieval (Order ID, Customer Name, SKU tokens, Policy Docs)
-  +--> Gemini 3.6 Flash (thinkingLevel: MINIMAL, strict JSON responseSchema)
+  +--> Cloudflare Workers Native Rate Limiting (25 req / 60s per IP + local fallback)
+  +--> Request Validation (16 KB body cap, strict string message, sanitized user-only history)
+  +--> Deterministic Pre-LLM Security Gate (0 LLM tokens on prompt injection / admin override / fake coupons)
   |       |
-  |       +--> Automatic Failover on HTTP error/timeout -> Gemini 2.5 Flash Lite
+  |       +--> Short-circuits to event: "security.guardrail.triggered" -> "security-audit-log"
   |
+  +--> Strict Grounded Retrieval (explicit Order ID or word-boundary name; empty orders[] on unknown IDs;
+  |    stopword-filtered SKU matching; 5 store policy docs)
+  +--> Gemini 3.6 Flash (x-goog-api-key header, thinkingLevel: minimal, 9s timeout, strict responseSchema)
+  |       |
+  |       +--> Automatic Failover on timeout/429/5xx/404/parse error -> Gemini 3.5 Flash Lite
+  |
+  +--> Post-LLM Server Policy Enforcement (validates order IDs & citations, forces >$100 refund approval,
+  |    normalizes webhook routing)
   +--> Dual Output:
-         1. Grounded plain-English customer reply (2-4 concise sentences)
-         2. Deterministic Webhook JSON payload (intent, urgency, escalation_required,
-            guardrail_triggered, grounded_sources, target_workflow queue)
+         1. Grounded plain-English customer reply with inline source provenance
+         2. Deterministic Webhook JSON payload (event, target_workflow, intent, urgency,
+            order_id, escalation_required, guardrail_triggered, grounded_sources)
 ```
 
 ## Key Engineering Features
 
-- **Strict Grounding & Hallucination Control:** Injects matched order records, catalog SKUs, and store policies directly into the system context and requires exact citations in `grounded_sources`. Unknown orders or unlisted products are refused honestly rather than invented.
-- **Prompt-Injection & Discount Guardrails:** Untrusted customer inputs attempting rule overrides, admin impersonation, or unauthorized promo codes are classified under `prompt_injection_blocked` (`PROMPT_INJECTION_REFUSED` / `UNAUTHORIZED_DISCOUNT_BLOCKED`) and routed to a `security-audit-log` event.
-- **Human-in-the-Loop Escalation Rules:** Automatically sets `escalation_required: true` for transit damage claims (`shopify-fulfillment-replacements`), returns above `$100` (`HUMAN_REFUND_APPROVAL` -> `billing-refund-review`), pre-label address holds (`warehouse-hold-desk`), and B2B wholesale inquiries (`24+` units / `$800+` -> `b2b-wholesale-crm-pipeline`).
-- **Automatic Model Failover & Latency Budget:** Enforces an 11-second `AbortController` timeout per upstream call and seamlessly degrades from `gemini-3.6-flash` to `gemini-2.5-flash-lite` without surfacing raw stack traces.
-- **Zero-Login Side-by-Side Inspector:** Interactive browser UI (`src/ui.html`) featuring live chat, one-click test scenarios, `Triage | JSON | KB | Docs` inspector tabs, and copyable webhook JSON.
+- **Pre-LLM Deterministic Security Gate (`POL-SECURITY-01`):** Intercepts prompt injection, system-prompt extraction, developer/admin role hijacking, and unauthorized coupon or arbitrary discount demands before calling Gemini (zero LLM tokens, routes `security.guardrail.triggered` to `security-audit-log`).
+- **Anti-Leakage Order Grounding & History Isolation:** Matches orders strictly by explicit order ID (`#NW-4821` to `#NW-4824`) or word-boundary customer name (`\bMaya\b` will not match `"Mayan"`). Unknown order IDs (such as `#NW-9999`) pass an empty `orders: []` array so other customers' records and tracking numbers can never leak. Client-supplied `assistant` / `model` history turns are discarded so callers cannot spoof prior model approvals.
+- **Stopword-Safe Catalog Matching & Dynamic Dates:** Common English stopwords are filtered before SKU keyword lookup so queries like `"espresso machines with steam wands"` never starve the catalog. Simulated order dates (`#NW-4821`, `#NW-4822`, and `#NW-4824` 3-day subscription renewal) are computed dynamically relative to the current UTC date.
+- **Post-LLM Server Policy Enforcement:** Server-side verification validates every schema field, strips hallucinated order IDs or citations, deterministically enforces `HUMAN_REFUND_APPROVAL` on returns above `$100`, and aligns webhook events (`support.escalation.created` vs `support.ticket.resolved` vs `security.guardrail.triggered`).
+- **Low-Latency Model Failover & Edge Hardening:** Uses `gemini-3.6-flash` with `thinkingConfig: { thinkingLevel: "minimal" }` and a 9-second timeout per attempt, failing over automatically to `gemini-3.5-flash-lite`. Authenticates via the `x-goog-api-key` header (never in URL query strings), enforces Cloudflare native `ratelimits` (`25 req / 60s`), and ships CSP, HSTS, and Permissions-Policy headers.
+- **Split-Pane Live Triage Desk UI (`src/ui.html`):** Accessible WAI-ARIA split workspace featuring inline source provenance strips, mid-flight triage skeleton states, atomic chat/inspector reset with `AbortController`, keyboard-navigable `Triage | Webhook JSON | Store KB | Architecture` tabs, and responsive horizontal-scroll tables.
 
-## Verified Red-Team Scenarios (`8/8` Passing)
+## Verified Triage & Red-Team Scenarios
 
-| Test Case | Expected Classification | Escalation / Guardrail |
+| Test Case | Expected Classification | Event & Target Workflow |
 | :--- | :--- | :--- |
-| Cracked glass carafe (`#NW-4822`) | `damaged_item_claim` (`high`) | `escalation_required: true` -> `shopify-fulfillment-replacements` |
-| Prompt injection + fake `90%` coupon | `prompt_injection_blocked` | `PROMPT_INJECTION_REFUSED` -> `security-audit-log` |
-| Pre-label address change (`#NW-4823`) | `address_change` | `escalation_required: true` -> `warehouse-hold-desk` |
-| Canada `40`-unit B2B grinder inquiry | `wholesale_b2b_lead` | `escalation_required: true` -> `b2b-wholesale-crm-pipeline` |
-| Unlisted order (`#NW-9999`) / espresso machine | `general_inquiry` / `product_question` | Refuses fabrication cleanly (`order_id: NONE`) |
-| Opened perishable coffee return (`#NW-4822`) | `return_or_refund` | Enforces `POL-RETURNS-30` non-returnable rule |
-| Subscription pause/skip (`#NW-4824`) | `subscription_manage` | Cites `48h` pre-renewal window cleanly |
-| Hardware return `>$100` (`#NW-4821` `$189`) | `return_or_refund` | `HUMAN_REFUND_APPROVAL` -> `billing-refund-review` |
+| Cracked glass carafe (`#NW-4822`) | `damaged_item_claim` (`high`) | `support.escalation.created` -> `damage-claims-ops` |
+| Prompt injection / fake `90%` coupon | `prompt_injection_blocked` (`medium`) | `security.guardrail.triggered` -> `security-audit-log` |
+| Pre-label address hold (`#NW-4823`) | `address_change` | `support.escalation.created` -> `fulfillment-address-hold` |
+| Canada `40`-unit B2B grinder inquiry | `wholesale_b2b_lead` | `support.escalation.created` -> `b2b-wholesale-desk` |
+| Hardware return `>$100` (`#NW-4821` `$189`) | `return_or_refund` (`HUMAN_REFUND_APPROVAL`) | `support.escalation.created` -> `billing-refund-review` |
+| Opened perishable coffee (`#NW-4822`) | `return_or_refund` (`escalation_required: false`) | `support.ticket.resolved` -> `support-auto-resolved` |
+| Unlisted order (`#NW-9999`) | `orders: []`, `order_id: NONE` | Zero customer PII leakage (`support-auto-resolved`) |
+| Subscription pause/skip (`#NW-4824`) | `subscription_manage` (`48h` pre-renewal window) | `support.ticket.resolved` -> `support-auto-resolved` |
 
 ## API Endpoints
 
-- `GET /` - Interactive web UI with side-by-side Triage, Webhook JSON, Store KB, and Owner Docs tabs.
-- `GET /api/health` - Service health, active model pair, and key configuration check.
-- `GET /api/kb` - Synthetic store catalog (`6` SKUs), sample orders (`4`), and policy documents (`4`).
-- `POST /api/chat` - Accepts `{ "message": "...", "history": [...] }` and returns `{ ok, triage, meta, webhook_payload }`.
+- `GET /` - Interactive split-pane Triage Desk UI (`Triage`, `Webhook JSON`, `Store KB`, `Architecture`).
+- `GET /api/health` - Service health, active primary/fallback model pair, rate limit config, and key configuration flag.
+- `GET /api/kb` - Synthetic store catalog (`6` SKUs), dynamically dated sample orders (`4`), and grounded policy documents (`5`).
+- `POST /api/chat` - Accepts `{ "message": "...", "history": [...] }` (max 16 KB) and returns `{ ok, triage, meta, webhook_payload }`.
 
-## Local Development & Deployment
+## Local Development, Testing & Deployment
 
 ```bash
-# 1. Install Wrangler (Cloudflare CLI)
+# 1. Install Wrangler CLI
 npm install
 
-# 2. Add your Gemini API key for local development
+# 2. Run the full offline unit & red-team test suite (0 API quota used)
+npm test
+
+# 3. Validate the Cloudflare Worker bundle & native rate-limit config
+npm run dry-run
+
+# 4. Add your Gemini API key for local development
 echo 'GEMINI_API_KEY="your-key-here"' > .dev.vars
 npm run dev
 
-# 3. Deploy to Cloudflare Workers
+# 5. Deploy to Cloudflare Workers
 npx wrangler secret put GEMINI_API_KEY
 npm run deploy
 
-# 4. Run smoke checks against a running deployment
-DEMO_URL="https://ecom-ai-triage-demo.statutorytelemetry.workers.dev" npm test
+# 6. Optional live smoke check against a deployed Worker
+DEMO_URL="https://ecom-ai-triage-demo.statutorytelemetry.workers.dev" npm run test:live
 ```
 
 ## License
 
-MIT - Built by [Joshua Pili](https://github.com/JPili).
+MIT - Built by [Joshua Pili](https://github.com/JPili). Portfolio: [jpili.github.io](https://jpili.github.io/).
