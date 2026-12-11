@@ -1319,6 +1319,7 @@ export function jsonResponse(payload, status = 200, extraHeaders = {}) {
     headers: {
       ...getSecurityHeaders(false),
       "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
       ...extraHeaders
     }
   });
@@ -1331,6 +1332,7 @@ export function methodNotAllowed(allow, isHead = false) {
       headers: {
         ...getSecurityHeaders(false),
         "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
         allow
       }
     });

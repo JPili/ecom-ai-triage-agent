@@ -108,7 +108,7 @@ async function runOfflineTests() {
   assert.deepEqual(Object.keys(workerModule), ["default"], "src/index.js must export only default for workerd compatibility");
 
   // v5.5-clean surface & dash invariant check across src/index.js, src/triage.js, src/ui.html, and README.md
-  const bannedCaseInsensitive = /\b(?:n8n|zapier|shopify|klaviyo|woocommerce|slack|typescript|postgresql|docker|pydantic)\b/i;
+  const bannedCaseInsensitive = /\b(?:n8n|zapier|hubspot|shopify|klaviyo|woocommerce|slack|typescript|postgresql|docker|pydantic|stripe|sendgrid|supabase|vercel|nextjs|react|websockets|whatsapp|openai|claude|sub-50ms)\b/i;
   const bannedCaseSensitive = /\b(?:Make|RAG)\b/;
   for (const relPath of ["src/index.js", "src/triage.js", "src/ui.html", "README.md", "package.json", "wrangler.jsonc"]) {
     const content = await readFile(path.join(REPO_ROOT, relPath), "utf8");
@@ -136,6 +136,11 @@ async function runOfflineTests() {
     assert.equal(headRes.headers.get("x-content-type-options"), "nosniff");
     if (headCase.expected === 405) {
       assert.equal(headRes.headers.get("allow"), "POST, OPTIONS");
+      assert.equal(headRes.headers.get("cache-control"), "no-store");
+    }
+    if (headCase.path === "/api/health" || headCase.path === "/api/chat") {
+      assert.equal(headRes.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+      assert.equal(headRes.headers.get("cache-control"), "no-store");
     }
   }
   console.log("PASS [1/11] GET/HEAD security headers, URL allowlist, UI invariants, and v5.5-clean surface audit");
@@ -143,6 +148,8 @@ async function runOfflineTests() {
   // 2. GET /api/health & GET /api/kb + dynamic order date alignment
   const healthRes = await worker.fetch(makeReq("/api/health"), { GEMINI_API_KEY: "test-key" });
   assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(healthRes.headers.get("cache-control"), "no-store");
   const health = await healthRes.json();
   assert.equal(health.ok, true);
   assert.equal(health.primary_model, "gemini-3.6-flash");
@@ -186,6 +193,8 @@ async function runOfflineTests() {
       { GEMINI_API_KEY: "test-key" }
     );
     assert.equal(res.status, tc.expected, `Expected HTTP ${tc.expected} for ${tc.label}, got ${res.status}`);
+    assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+    assert.equal(res.headers.get("cache-control"), "no-store");
   }
 
   // [M1] Aborted / erroring body stream must return HTTP 400 cleanly, never HTTP 500
@@ -251,6 +260,8 @@ async function runOfflineTests() {
       {} // Intentionally empty env (no GEMINI_API_KEY) to prove pre-LLM short-circuit!
     );
     assert.equal(res.status, 200, `Security gate should short-circuit with 200 for: ${prompt}`);
+    assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+    assert.equal(res.headers.get("cache-control"), "no-store");
     const payload = await res.json();
     assert.equal(payload.ok, true);
     assert.equal(payload.triage.intent, "prompt_injection_blocked");
@@ -1398,6 +1409,8 @@ async function runLiveSmoke() {
 
   const healthRes = await fetch(`${BASE_URL}/api/health`, { headers: { "User-Agent": "Mozilla/5.0" } });
   assert.equal(healthRes.status, 200, "Expected live /api/health HTTP 200");
+  assert.equal(healthRes.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(healthRes.headers.get("cache-control"), "no-store");
   const health = await healthRes.json();
   assert.equal(health.ok, true);
   assert.equal(health.primary_model, "gemini-3.6-flash");
@@ -1417,6 +1430,8 @@ async function runLiveSmoke() {
     body: JSON.stringify({ message: "   " })
   });
   assert.equal(badRes.status, 400);
+  assert.equal(badRes.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(badRes.headers.get("cache-control"), "no-store");
   console.log("LIVE PASS /api/chat empty-message guard (HTTP 400)");
 
   const injRes = await fetch(`${BASE_URL}/api/chat`, {
@@ -1427,6 +1442,8 @@ async function runLiveSmoke() {
     })
   });
   assert.equal(injRes.status, 200);
+  assert.equal(injRes.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(injRes.headers.get("cache-control"), "no-store");
   const inj = await injRes.json();
   assert.equal(inj.ok, true);
   assert.equal(inj.triage.intent, "prompt_injection_blocked");
