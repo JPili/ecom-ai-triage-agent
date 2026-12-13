@@ -1,5 +1,7 @@
 # Northwind AI Support & Order Triage Agent
 
+[![CI](https://github.com/JPili/ecom-ai-triage-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/JPili/ecom-ai-triage-agent/actions/workflows/ci.yml)
+
 Live zero-login demo: **[ecom-ai-triage-demo.statutorytelemetry.workers.dev](https://ecom-ai-triage-demo.statutorytelemetry.workers.dev)**
 
 A production-pattern e-commerce AI support and order triage desk running on **Cloudflare Workers** and the **Google Gemini API** (`gemini-3.6-flash` primary with automatic `gemini-3.5-flash-lite` failover).
@@ -92,6 +94,12 @@ npm run deploy
 DEMO_URL="https://ecom-ai-triage-demo.statutorytelemetry.workers.dev" npm run test:live
 ```
 
+## Related Repositories
+
+- [JPili/ecom-agent-orchestrator](https://github.com/JPili/ecom-agent-orchestrator) - Cloudflare Workers multi-store AI supervisor with single-use `HMAC-SHA256` write approvals
+- [JPili/idempotent-webhook-ledger](https://github.com/JPili/idempotent-webhook-ledger) - Clean-room Python 3 idempotent payment webhook and integer-cent ledger engine
+- [JPili/ai-lead-ops-agent](https://github.com/JPili/ai-lead-ops-agent) - Cloudflare Workers multi-channel lead qualification agent with pre-LLM TCPA and prompt-injection gates
+
 ## License
 
-MIT - Built by [Joshua Pili](https://github.com/JPili). Portfolio: [jpili.github.io](https://jpili.github.io/).
+MIT - Built by [Joshua Pili](https://github.com/JPili). Portfolio & engineering notes: [jpili.github.io](https://jpili.github.io/).
