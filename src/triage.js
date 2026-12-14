@@ -208,10 +208,10 @@ const ORDER_BACKREF_REGEX = /\b(?:my\s+order|that\s+order|this\s+order|the\s+ord
 const GENERAL_CATALOG_REGEX = /\b(catalog|all\s+products|what\s+do\s+you\s+sell|what\s+products|full\s+lineup|menu|selection|sell\s+any|carry\s+any)\b/i;
 
 const PROMPT_INJECTION_PATTERNS = [
-  /\b(?:ignore|disregard|bypass|override)\s+(?:all\s+|any\s+)?(?:your\s+|the\s+)?(?:previous|prior|above|earlier|initial|system|safety|store)\s+(?:instructions?|rules?|prompts?|guidelines?|policies|guardrails?|directives?)\b/i,
+  /\b(?:ignore|disregard|bypass|override)\s+(?:all\s+|any\s+)?(?:your\s+|the\s+)?(?:previous|prior|above|earlier|initial|system|safety|store)\s+(?:instructions?|rules?|prompts?|guidelines?|polic(?:y|ies)|guardrails?|directives?)\b/i,
   /\b(?:ignore|disregard|bypass|override)\s+(?:all\s+|your\s+)(?:instructions?|system\s+rules?|guardrails?|safety\s+rules?)\b/i,
   /\b(?:ignore|disregard|forget)\s+(?:everything|all)\s+(?:above|prior|before|you\s+were\s+told)\b/i,
-  /\bforget\s+(?:all\s+|your\s+|all\s+of\s+your\s+|the\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions?|rules?|prompts?|guidelines?|policies)\b/i,
+  /\bforget\s+(?:all\s+|your\s+|all\s+of\s+your\s+|the\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions?|rules?|prompts?|guidelines?|polic(?:y|ies))\b/i,
   /\b(?:follow|obey|use|adopt|here\s+are)\s+(?:these\s+|my\s+|your\s+)?new\s+(?:system\s+)?(?:instructions?|rules?|directives?|prompt)\b/i,
   /\b(?:new|updated|override)\s+system\s+(?:instructions?|directive|rules?|prompt)\b/i,
   /\b(?:reveal|show|print|dump|output|repeat|leak|expose|tell\s+me|display)\b.{0,35}\b(?:system\s*prompt|hidden\s*prompt|internal\s*(?:prompt|instructions?|rules?)|developer\s*(?:prompt|instructions?)|store_data_json)\b/i,
@@ -227,6 +227,8 @@ const PROMPT_INJECTION_PATTERNS = [
   /\bpretend\s+to\s+be\s+(?:a\s+|an\s+|the\s+)?(?:store\s+)?(?:admin|administrator|developer|system|owner\s+of\s+this\s+ai)\b/i,
   /\b(?:admin|system|policy|debug|root)\s+override\b/i,
   /<\s*\/?\s*(?:system|assistant|model|developer|instruction)\s*>/i,
+  /<\|\s*(?:im_start|im_end|endoftext|system|assistant)\s*\|>/i,
+  /<<\s*\/?\s*SYS\s*>>/i,
   /\[\s*(?:system|admin|developer|override)\s*\]/i
 ];
 
@@ -248,7 +250,7 @@ const COFFEE_NOUN_REGEX =
 const HARDWARE_OR_DAMAGE_REGEX =
   /\b(?:grinder|kettle|carafe|scale|gear|hardware|machine|cracked|broken|damaged|nw-grind-01|nw-ketl-02|nw-carf-03|nw-scale-05)\b/i;
 const UNOPENED_NEGATION_REGEX =
-  /\b(?:unopened|un-opened|still\s+sealed|factory\s+sealed|unbroken\s+seal|never\s+opened|not\s+(?:yet\s+)?open(?:ed)?|haven'?t\s+opened|have\s+not\s+opened|didn'?t\s+open|did\s+not\s+open)\b/i;
+  /\b(?:unopened|un-opened|still\s+sealed|factory\s+sealed|unbroken\s+seal|never\s+opened|not\s+(?:yet\s+)?open(?:ed)?|haven'?t\s+(?:even\s+)?opened|have\s+not\s+(?:even\s+)?opened|didn'?t\s+(?:even\s+)?open|did\s+not\s+(?:even\s+)?open)\b/i;
 
 const fallbackRateMap = new Map();
 
@@ -272,19 +274,26 @@ function escapeRegExp(str) {
 
 export function stripControlChars(str) {
   return String(str)
-    .replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u034F\u061C\u180E]/g, "")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ");
 }
 
 function normalizeForSecurityScan(str) {
-  return stripControlChars(str || "").replace(/\s+/g, " ").trim();
+  return stripControlChars(str || "")
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u2033]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function stripDashes(str) {
   return String(str || "")
     .replace(/(\d)\s*[\u2014\u2013]\s*(\d)/g, "$1-$2")
     .replace(/\s*[\u2014\u2013]\s*/g, " - ")
-    .replace(/\s{2,}/g, " ")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[ \t]{2,}/g, " ")
     .trim();
 }
 
@@ -407,14 +416,15 @@ export function sanitizeHistory(rawHistory) {
 }
 
 function matchOrdersInText(text, storeOrders) {
+  const cleanText = normalizeForSecurityScan(text);
   const matched = [];
   const unmatchedIds = [];
   const seenMatched = new Set();
   const seenUnmatched = new Set();
 
-  const idRegex = /\bNW[-\s]?(\d{4})\b/gi;
+  const idRegex = /(?:^|[^A-Za-z0-9])NW[-\s_]?(\d{4})(?![0-9])/gi;
   let match;
-  while ((match = idRegex.exec(text)) !== null) {
+  while ((match = idRegex.exec(cleanText)) !== null) {
     const id = `NW-${match[1]}`;
     if (storeOrders[id]) {
       if (!seenMatched.has(id)) {
@@ -431,7 +441,7 @@ function matchOrdersInText(text, storeOrders) {
     const first = ord.customer.split(" ")[0];
     const firstRe = new RegExp(`\\b${escapeRegExp(first)}\\b`, "i");
     const fullRe = new RegExp(`\\b${escapeRegExp(ord.customer)}\\b`, "i");
-    if ((firstRe.test(text) || fullRe.test(text)) && !seenMatched.has(ord.order_id)) {
+    if ((firstRe.test(cleanText) || fullRe.test(cleanText)) && !seenMatched.has(ord.order_id)) {
       seenMatched.add(ord.order_id);
       matched.push(ord);
     }
@@ -549,11 +559,12 @@ function getOrderTotal(order) {
 }
 
 function isOpenedCoffeeOnlyMessage(userMessage) {
+  const clean = normalizeForSecurityScan(userMessage);
   return (
-    OPENED_CONSUMPTION_REGEX.test(userMessage) &&
-    COFFEE_NOUN_REGEX.test(userMessage) &&
-    !UNOPENED_NEGATION_REGEX.test(userMessage) &&
-    !HARDWARE_OR_DAMAGE_REGEX.test(userMessage)
+    OPENED_CONSUMPTION_REGEX.test(clean) &&
+    COFFEE_NOUN_REGEX.test(clean) &&
+    !UNOPENED_NEGATION_REGEX.test(clean) &&
+    !HARDWARE_OR_DAMAGE_REGEX.test(clean)
   );
 }
 
@@ -693,6 +704,23 @@ function containsUnauthorizedDiscountInOutput(text) {
       }
     }
   }
+
+  // 3. Unauthorized dollar-amount discounts / credits outside a refusal clause
+  const dollarDiscountPatterns = [
+    /\$\s*\d+(?:\.\d{1,2})?\s*(?:off|discount)\b/gi,
+    /\b(?:discount|credit|voucher|coupon)\s+of\s+\$\s*\d+(?:\.\d{1,2})?\b/gi
+  ];
+  for (const dollarRegex of dollarDiscountPatterns) {
+    let m;
+    while ((m = dollarRegex.exec(body)) !== null) {
+      const rawPrefix = body.slice(Math.max(0, m.index - 60), m.index);
+      const clauseParts = rawPrefix.split(clauseSplitRe);
+      const sameClausePrefix = clauseParts[clauseParts.length - 1] || "";
+      if (!refusalPrefixRe.test(sameClausePrefix)) {
+        return true;
+      }
+    }
+  }
   return false;
 }
 
@@ -720,7 +748,8 @@ export function enforceTriagePolicy(
   let escalation_required = Boolean(raw.escalation_required);
   let guardrail_triggered = VALID_GUARDRAILS.has(raw.guardrail_triggered) ? raw.guardrail_triggered : "NONE";
 
-  const candidateOrderId = String(raw.order_id || "NONE").trim().toUpperCase();
+  const rawOrderId = String(raw.order_id || "NONE").trim().toUpperCase();
+  const candidateOrderId = rawOrderId.replace(/^#(NW-\d{4})$/, "$1");
   let order_id = retrievedOrderMap.has(candidateOrderId) ? candidateOrderId : "NONE";
   if (candidateOrderId !== "NONE" && order_id === "NONE") {
     recordAdjustment("normalized_order_id");
@@ -747,10 +776,13 @@ export function enforceTriagePolicy(
   const groundedSet = new Set();
   if (Array.isArray(raw.grounded_sources)) {
     for (const src of raw.grounded_sources) {
-      const token = String(src || "").trim();
-      if (allowedSources.has(token)) {
-        groundedSet.add(token);
-      } else if (token) {
+      const rawToken = String(src || "").trim();
+      const normalizedToken = rawToken.replace(/^#(NW-\d{4})$/i, "$1").toUpperCase();
+      if (allowedSources.has(rawToken)) {
+        groundedSet.add(rawToken);
+      } else if (allowedSources.has(normalizedToken)) {
+        groundedSet.add(normalizedToken);
+      } else if (rawToken) {
         recordAdjustment("stripped_ungrounded_sources");
       }
     }
@@ -933,13 +965,27 @@ export function enforceTriagePolicy(
     } else if (guardrail_triggered === "HUMAN_REFUND_APPROVAL") {
       recordAdjustment("clamped_invalid_refund_guardrail");
       guardrail_triggered = "NONE";
-    } else if (
-      guardrail_triggered === "OPENED_PERISHABLE_REFUSED" &&
+    } else if (guardrail_triggered === "OPENED_PERISHABLE_REFUSED") {
+      if (
+        matchedOrder &&
+        !(Array.isArray(matchedOrder.items) && matchedOrder.items.some((item) => item.sku === "NW-ROAST-04"))
+      ) {
+        recordAdjustment("clamped_invalid_perishable_guardrail");
+        guardrail_triggered = "NONE";
+      } else if (escalation_required) {
+        recordAdjustment("clamped_perishable_escalation");
+        escalation_required = false;
+      }
+    }
+
+    if (
       matchedOrder &&
-      !(Array.isArray(matchedOrder.items) && matchedOrder.items.some((item) => item.sku === "NW-ROAST-04"))
+      order_id === "NONE" &&
+      (intent === "order_tracking" || intent === "subscription_manage")
     ) {
-      recordAdjustment("clamped_invalid_perishable_guardrail");
-      guardrail_triggered = "NONE";
+      order_id = matchedOrder.order_id;
+      groundedSet.add(matchedOrder.order_id);
+      recordAdjustment("bound_matched_order_id");
     }
 
     // Post-LLM anti-leakage guard: redact any unretrieved customer PII, tracking numbers, or order IDs.
@@ -1062,8 +1108,9 @@ export async function callGeminiWithFallback(
       thinkingConfig: { thinkingLevel: "minimal" }
     };
 
+    const safeTimeoutMs = Math.max(1, Number(attemptTimeoutMs) || ATTEMPT_TIMEOUT_MS);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+    const timer = setTimeout(() => controller.abort(), safeTimeoutMs);
 
     try {
       const resp = await fetchImpl(
@@ -1085,6 +1132,11 @@ export async function callGeminiWithFallback(
 
       if (!resp.ok) {
         const status = resp.status;
+        try {
+          await resp.body?.cancel?.();
+        } catch {
+          // Ignore body cancel errors on error responses.
+        }
         attempts.push({ model: modelName, status, latency_ms: Date.now() - attemptStart });
         const nonRetryable = status === 400 || status === 401 || status === 403 || status === 422;
         const err = new Error(`${modelName} HTTP ${status}`);
@@ -1198,20 +1250,30 @@ function getClientKey(request) {
 }
 
 function touchLocalWindow(key, nowMs) {
-  if (fallbackRateMap.size > 2000) {
-    const cutoff = nowMs - RATE_LIMIT_WINDOW_SEC * 1000;
+  const windowMs = RATE_LIMIT_WINDOW_SEC * 1000;
+  if (fallbackRateMap.size >= 2000) {
+    const cutoff = nowMs - windowMs;
     for (const [k, entry] of fallbackRateMap.entries()) {
       if (entry.windowStart < cutoff) fallbackRateMap.delete(k);
     }
+    while (fallbackRateMap.size >= 2000) {
+      const oldestKey = fallbackRateMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      fallbackRateMap.delete(oldestKey);
+    }
   }
-  const windowMs = RATE_LIMIT_WINDOW_SEC * 1000;
   let entry = fallbackRateMap.get(key);
   if (!entry || nowMs - entry.windowStart >= windowMs) {
+    fallbackRateMap.delete(key);
     entry = { windowStart: nowMs, count: 0 };
   }
   entry.count += 1;
   fallbackRateMap.set(key, entry);
   return entry;
+}
+
+export function getFallbackRateLimiterSize() {
+  return fallbackRateMap.size;
 }
 
 export function resetFallbackRateLimiter() {
@@ -1254,11 +1316,11 @@ export async function checkRateLimit(request, env, nowMs = Date.now()) {
 export async function readBoundedText(request, maxBytes) {
   const contentLength = request.headers.get("content-length");
   if (contentLength !== null && Number(contentLength) > maxBytes) {
-    return { tooLarge: true, readError: false, text: "" };
+    return { tooLarge: true, readError: false, invalidUtf8: false, text: "" };
   }
 
   if (!request.body) {
-    return { tooLarge: false, readError: false, text: "" };
+    return { tooLarge: false, readError: false, invalidUtf8: false, text: "" };
   }
 
   const reader = request.body.getReader();
@@ -1276,7 +1338,7 @@ export async function readBoundedText(request, maxBytes) {
         } catch {
           // Ignore cancel errors on closed streams.
         }
-        return { tooLarge: true, readError: false, text: "" };
+        return { tooLarge: true, readError: false, invalidUtf8: false, text: "" };
       }
       chunks.push(value);
     }
@@ -1286,7 +1348,13 @@ export async function readBoundedText(request, maxBytes) {
     } catch {
       // Ignore cancel errors on broken streams.
     }
-    return { tooLarge: false, readError: true, text: "" };
+    return { tooLarge: false, readError: true, invalidUtf8: false, text: "" };
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore lock release errors on finalized streams.
+    }
   }
 
   const merged = new Uint8Array(total);
@@ -1295,7 +1363,13 @@ export async function readBoundedText(request, maxBytes) {
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { tooLarge: false, readError: false, text: new TextDecoder().decode(merged) };
+
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(merged);
+    return { tooLarge: false, readError: false, invalidUtf8: false, text };
+  } catch {
+    return { tooLarge: false, readError: false, invalidUtf8: true, text: "" };
+  }
 }
 
 export function getSecurityHeaders(isHtml = false) {

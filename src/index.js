@@ -61,6 +61,7 @@ export default {
       if (method !== "GET" && method !== "HEAD") {
         return methodNotAllowed("GET, HEAD, OPTIONS");
       }
+      const apiKey = env && typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
       const body = {
         ok: true,
         service: "northwind-ai-support-triage",
@@ -70,7 +71,7 @@ export default {
           limit: RATE_LIMIT_MAX,
           period_seconds: RATE_LIMIT_WINDOW_SEC
         },
-        key_configured: Boolean(env && env.GEMINI_API_KEY)
+        key_configured: Boolean(apiKey)
       };
       return new Response(method === "HEAD" ? null : JSON.stringify(body), {
         status: 200,
@@ -135,6 +136,18 @@ export default {
         rateHeaders["x-ratelimit-remaining"] = String(limit.remaining);
       }
 
+      const mediaType = String(request.headers.get("content-type") || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (mediaType !== "application/json") {
+        return jsonResponse(
+          { ok: false, error: "Unsupported Media Type. Expected Content-Type: application/json." },
+          415,
+          rateHeaders
+        );
+      }
+
       let bounded;
       try {
         bounded = await readBoundedText(request, MAX_BODY_BYTES);
@@ -150,6 +163,9 @@ export default {
           413,
           rateHeaders
         );
+      }
+      if (bounded.invalidUtf8) {
+        return jsonResponse({ ok: false, error: "Request body must be valid UTF-8." }, 400, rateHeaders);
       }
 
       let body;
@@ -207,7 +223,8 @@ export default {
         );
       }
 
-      if (!env || !env.GEMINI_API_KEY) {
+      const apiKey = env && typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+      if (!apiKey) {
         return jsonResponse(
           { ok: false, error: "Server API key not configured." },
           503,
@@ -221,7 +238,7 @@ export default {
       const contents = buildGeminiContents(safeHistory, userMessage);
 
       try {
-        const result = await callGeminiWithFallback(env.GEMINI_API_KEY, sysPrompt, contents);
+        const result = await callGeminiWithFallback(apiKey, sysPrompt, contents);
         const policyAdjustments = [];
         const triage = enforceTriagePolicy(
           result.parsed,

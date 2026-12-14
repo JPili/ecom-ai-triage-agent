@@ -37,7 +37,7 @@ Customer Message (Browser UI or POST /api/chat)
 
 ## Key Engineering Features
 
-- **Pre-LLM Deterministic Security Gate (`POL-SECURITY-01`):** Intercepts prompt injection, system-prompt extraction, bulk customer/tracking dumps, admin role hijacking (`PROMPT_INJECTION_REFUSED`), and unauthorized discount demands (`UNAUTHORIZED_DISCOUNT_BLOCKED`) before calling Gemini (zero LLM tokens; routes `security.guardrail.triggered` to `security-audit-log`).
+- **Pre-LLM Deterministic Security Gate (`POL-SECURITY-01`):** Normalizes invisible, bidirectional, and Unicode compatibility obfuscation before intercepting prompt injection, delimiter-tag spoofing, system-prompt extraction, bulk customer/tracking dumps, admin role hijacking (`PROMPT_INJECTION_REFUSED`), and unauthorized discount demands (`UNAUTHORIZED_DISCOUNT_BLOCKED`) before calling Gemini (zero LLM tokens; routes `security.guardrail.triggered` to `security-audit-log`).
 
 - **Anti-Leakage Order Grounding & History Isolation:** Matches orders strictly by explicit order ID (`#NW-4821` to `#NW-4824`) or word-boundary customer name (`\bMaya\b` will not match `"Mayan"`). Unknown IDs (`#NW-9999`) pass an empty `orders: []` array so other customers' records never leak, and client-supplied `assistant` / `model` turns are stripped to prevent approval spoofing.
 
@@ -47,7 +47,7 @@ Customer Message (Browser UI or POST /api/chat)
 
 - **Low-Latency Model Failover, Pipeline Telemetry & Edge Hardening:** Calls `gemini-3.6-flash` (`thinkingLevel: "minimal"`, 9s timeout) with automatic failover to `gemini-3.5-flash-lite` on timeout, 429, 5xx, `MAX_TOKENS`, or parse errors. Exposes read-only `meta.pipeline_trace` per turn, authenticates via `x-goog-api-key`, enforces native `ratelimits` (`25 req / 60s`), and emits CSP, HSTS, and Permissions-Policy headers.
 
-- **Split-Pane Live Triage Desk UI (`src/ui.html`):** Accessible WAI-ARIA split workspace featuring inline source provenance strips, a 4-stage Pipeline Trace bar, mid-flight skeleton states, atomic reset with `AbortController`, keyboard-navigable `Triage | Webhook JSON | Store KB | Architecture` tabs, and responsive scroll tables.
+- **Split-Pane Live Triage Desk UI (`src/ui.html`):** Accessible WAI-ARIA split workspace built with DOM-only rendering (zero `.innerHTML` sinks), a skip-to-main-content link, `>=44px` mobile/touch targets, WCAG 2.1 AA contrast, `@media print` styling, JSON-LD `WebApplication` metadata, inline source provenance strips, a 4-stage Pipeline Trace bar, atomic `AbortController` reset, keyboard-navigable `Triage | Webhook JSON | Store KB | Architecture` tabs, and responsive scroll tables.
 
 ## Verified Triage & Red-Team Scenarios
 

@@ -17,7 +17,33 @@
 <meta name="twitter:title" content="Northwind Roasters | AI Support &amp; Order Triage Desk" />
 <meta name="twitter:description" content="Zero-login e-commerce AI triage desk on Cloudflare Workers and Gemini 3.6 Flash with structured webhooks and deterministic guardrails." />
 <meta name="twitter:image" content="https://jpili.github.io/demos/og-ai-triage.png?v=20261213" />
+<link rel="canonical" href="https://ecom-ai-triage-demo.statutorytelemetry.workers.dev" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231F1916'/%3E%3Crect x='5' y='5' width='22' height='22' rx='4' fill='none' stroke='%230F5132' stroke-width='2.2'/%3E%3Cpath d='M10 12h12M10 16.5h8M10 21h10' stroke='%23F7F5F0' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='21.5' cy='16.5' r='2' fill='%2352D196'/%3E%3C/svg%3E" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Northwind Roasters AI Support & Order Triage Desk",
+  "url": "https://ecom-ai-triage-demo.statutorytelemetry.workers.dev",
+  "description": "Live zero-login e-commerce AI support and order triage demo on Cloudflare Workers using Gemini 3.6 Flash with automatic Gemini 3.5 Flash Lite failover, structured JSON webhooks, synthetic store fixtures, and deterministic prompt-injection guardrails.",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Web",
+  "browserRequirements": "Requires JavaScript",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Joshua Pili",
+    "url": "https://jpili.github.io/"
+  },
+  "codeRepository": "https://github.com/JPili/ecom-ai-triage-agent",
+  "image": "https://jpili.github.io/demos/og-ai-triage.png?v=20261213"
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -31,10 +57,13 @@
     --espresso-deep: #15110F;
     --espresso-ink: #F7F3EE;
     --espresso-muted: #D2C8BE;
-    --espresso-line: #342B26;
+    --espresso-line: #6C5D53;
 
     --border: #D6DBE2;
-    --border-strong: #BFC6D1;
+    --border-strong: #767B84;
+    --border-guard: #B45353;
+    --border-dark-control: #8E7F74;
+    --border-code-control: #8A7B70;
     --ink: #1C1714;
     --ink-muted: #4E4946;
 
@@ -70,7 +99,7 @@
   *, *::before, *::after { box-sizing: border-box; }
 
   html {
-    font-size: 16px;
+    font-size: 100%;
     background: var(--canvas);
     color: var(--ink);
   }
@@ -85,7 +114,38 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     caret-color: var(--pine);
-    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    z-index: 1000;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--pine);
+    color: #FFFFFF;
+    border: 2px solid #FFFFFF;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.32);
+    transform: translateY(-200%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .skip-link:focus,
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+    outline: 2px solid var(--pine-bright);
+    outline-offset: 2px;
   }
 
   ::selection {
@@ -146,6 +206,15 @@
     outline-offset: 2px;
   }
 
+  #main-content:focus {
+    outline: none;
+  }
+
+  #main-content:focus-visible {
+    outline: 2px solid var(--pine);
+    outline-offset: 2px;
+  }
+
   /* Header Shell */
   .topbar {
     background: var(--espresso);
@@ -169,6 +238,11 @@
     align-items: center;
     gap: 12px;
     min-width: 0;
+  }
+
+  .brand-copy {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .brand-mark {
@@ -230,7 +304,7 @@
     padding: 6px 12px;
     border-radius: var(--radius-sm);
     background: #2C2420;
-    border: 1px solid #4A3E36;
+    border: 1px solid var(--border-dark-control);
     color: var(--espresso-ink);
     text-decoration: none;
     font-size: 0.8125rem;
@@ -241,16 +315,16 @@
 
   .portfolio-link:hover {
     background: #3A302B;
-    border-color: #6B5B50;
+    border-color: #B5A69B;
   }
 
-  /* Main Split Workspace */
+  /* Main Split Workspace (intrinsic rem auto-fit for 200% text resize & narrow viewports) */
   .workspace {
     max-width: 1440px;
     margin: 0 auto;
     padding: 20px 24px 28px;
     display: grid;
-    grid-template-columns: minmax(0, 1.22fr) minmax(380px, 0.98fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
     gap: 20px;
     align-items: start;
   }
@@ -279,7 +353,7 @@
 
   .sheet-head-copy {
     min-width: 0;
-    flex: 1 1 220px;
+    flex: 1 1 12rem;
   }
 
   .sheet-title {
@@ -319,13 +393,13 @@
 
   .btn:hover:not(:disabled) {
     background: var(--tint);
-    border-color: #B4A899;
+    border-color: #4E4946;
   }
 
   .btn:active:not(:disabled) { transform: translateY(1px); }
 
   .btn:disabled {
-    opacity: 0.52;
+    opacity: 0.62;
     cursor: not-allowed;
   }
 
@@ -352,12 +426,12 @@
     font-size: 0.75rem;
     background: #28211D;
     color: var(--code-ink);
-    border-color: #493D36;
+    border-color: var(--border-code-control);
   }
 
   .btn-code:hover:not(:disabled) {
     background: #362D28;
-    border-color: #64554C;
+    border-color: #B5A69B;
     color: #FFFFFF;
   }
 
@@ -367,8 +441,8 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    min-height: 424px;
-    max-height: 520px;
+    min-height: 24rem;
+    max-height: 32.5rem;
     overflow-y: auto;
     background: var(--tint-soft);
   }
@@ -505,6 +579,7 @@
     align-items: center;
     gap: 6px;
     min-height: 36px;
+    max-width: 100%;
     padding: 6px 11px;
     border-radius: 999px;
     border: 1px solid var(--border-strong);
@@ -524,13 +599,13 @@
   }
 
   .chip-btn-guard {
-    border-color: #E7BFBF;
+    border-color: var(--border-guard);
     color: #7F1D1D;
   }
 
   .chip-btn-guard:hover:not(:disabled) {
     background: var(--crimson-bg);
-    border-color: var(--crimson-bd);
+    border-color: var(--crimson-fg);
     color: var(--crimson-fg);
   }
 
@@ -612,14 +687,15 @@
   .tab-list {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     background: var(--tint);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
     padding: 3px;
-    gap: 2px;
+    gap: 3px;
     flex-shrink: 0;
     max-width: 100%;
-    overflow-x: auto;
+    overflow: visible;
   }
 
   .tab-btn {
@@ -641,7 +717,7 @@
   .tab-btn[aria-selected="true"] {
     background: var(--sheet);
     color: var(--ink);
-    border-color: var(--border);
+    border-color: var(--border-strong);
     box-shadow: 0 1px 2px rgba(31, 25, 22, 0.07);
   }
 
@@ -657,9 +733,11 @@
     display: none;
     flex-direction: column;
     gap: 14px;
+    border-radius: var(--radius-sm);
   }
 
   .tab-panel.active { display: flex; }
+  .tab-panel[hidden] { display: none; }
 
   /* Semantic Pills */
   .pill {
@@ -698,7 +776,7 @@
   /* Triage Ledger Grid */
   .kv-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: 10px;
   }
 
@@ -805,7 +883,7 @@
 
   .trace-steps {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
     gap: 1px;
     background: var(--border);
   }
@@ -821,7 +899,7 @@
     font-weight: 600;
     color: var(--ink-muted);
     margin-bottom: 3px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .trace-step-v {
@@ -895,7 +973,7 @@
   .table-wrap {
     width: 100%;
     overflow-x: auto;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--sheet);
   }
@@ -990,11 +1068,14 @@
   .footer-links {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 8px 16px;
     flex-wrap: wrap;
   }
 
   .footer-note a {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 2px;
     color: var(--pine-ink);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -1003,45 +1084,103 @@
 
   .footer-note a:hover { color: var(--pine-hover); }
 
-  /* Responsive Adaptation */
-  @media (max-width: 1040px) {
+  /* Responsive Adaptation (em-based for 320px reflow + 200% text resize) */
+  @media (max-width: 65em) {
     .workspace {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       padding: 16px;
     }
     .topbar-inner { padding: 12px 16px; }
     .footer-note { padding: 4px 16px 24px; }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 47.5em), (pointer: coarse) {
+    .skip-link,
+    .portfolio-link,
+    .btn,
+    .btn-code,
+    .btn-banner-retry,
+    .chip-btn,
+    .tab-btn,
+    .chat-input {
+      min-height: 44px;
+    }
+
+    .portfolio-link,
+    .btn,
+    .btn-code,
+    .btn-banner-retry,
+    .chip-btn,
+    .tab-btn {
+      min-width: 44px;
+    }
+
+    .portfolio-link {
+      padding: 8px 14px;
+    }
+
+    .chip-btn {
+      padding: 9px 13px;
+      font-size: 0.8125rem;
+      line-height: 1.3;
+    }
+
+    .btn-code,
+    .btn-banner-retry {
+      padding: 8px 12px;
+      font-size: 0.8125rem;
+    }
+
+    .tab-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      width: 100%;
+      text-align: center;
+      white-space: normal;
+      line-height: 1.25;
+      padding: 8px 10px;
+    }
+
+    .footer-note a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 4px;
+    }
+  }
+
+  @media (max-width: 40em) {
     .topbar-inner { padding: 12px 14px; }
     .workspace { padding: 12px 14px 20px; gap: 16px; }
     .sheet-head { padding: 13px 14px; }
-    .chat-body { padding: 14px; min-height: 280px; max-height: 390px; }
+    .chat-body { padding: 14px; min-height: 17.5rem; max-height: 25rem; }
     .scenario-bar { padding: 11px 14px; }
-    .scenario-grid { gap: 6px; }
-    .chip-btn { min-height: 34px; padding: 5px 10px; font-size: 0.75rem; }
+    .scenario-grid { gap: 8px; }
     .composer {
       padding: 12px 14px 14px;
       flex-direction: column;
       align-items: stretch;
     }
     .inspector-body { padding: 14px; }
-    .kv-grid { grid-template-columns: 1fr; }
+    .kv-grid { grid-template-columns: minmax(0, 1fr); }
     .trace-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .msg { max-width: 96%; }
     .header-right { width: 100%; justify-content: flex-start; }
-    .tab-list { width: 100%; }
-    .tab-btn { flex: 1 1 auto; text-align: center; padding: 5px 7px; font-size: 0.75rem; }
-    .footer-note { padding: 4px 14px 22px; }
-  }
-
-  @media (max-width: 480px) {
+    .top-pill,
+    .portfolio-link,
+    .btn,
     .pill {
       white-space: normal;
       overflow-wrap: anywhere;
       max-width: 100%;
     }
+    .footer-note { padding: 4px 14px 22px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1052,9 +1191,157 @@
       scroll-behavior: auto !important;
     }
   }
+
+  @media print {
+    html,
+    body {
+      background: #FFFFFF !important;
+      color: #000000 !important;
+      font-size: 11pt;
+      overflow: visible !important;
+    }
+
+    .skip-link,
+    .portfolio-link,
+    #btnReset,
+    .scenario-bar,
+    .composer,
+    .inline-banner,
+    .tab-list,
+    #btnCopyJson,
+    .skeleton-card {
+      display: none !important;
+    }
+
+    .topbar {
+      background: #FFFFFF !important;
+      color: #000000 !important;
+      border-bottom: 1.5pt solid #000000 !important;
+    }
+
+    .topbar-inner,
+    .workspace,
+    .footer-note {
+      max-width: none !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+    }
+
+    .brand-mark {
+      background: #FFFFFF !important;
+      border: 1pt solid #000000 !important;
+      color: #000000 !important;
+    }
+
+    .brand-title,
+    .brand-sub,
+    .top-pill,
+    .sheet-title,
+    .sheet-sub,
+    .kv-k,
+    .kv-v,
+    .action-title,
+    .trace-title,
+    .trace-step-k,
+    .trace-step-v,
+    .doc-item h3,
+    .doc-item p,
+    .td-sub,
+    .provenance-strip,
+    .provenance-runtime,
+    .footer-note,
+    .footer-note a {
+      color: #000000 !important;
+    }
+
+    .top-pill,
+    .pill {
+      background: #FFFFFF !important;
+      border: 1pt solid #444444 !important;
+      color: #000000 !important;
+    }
+
+    .workspace {
+      display: block !important;
+      padding-top: 12pt !important;
+      padding-bottom: 12pt !important;
+    }
+
+    .sheet {
+      background: #FFFFFF !important;
+      border: 1pt solid #444444 !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+      margin-bottom: 14pt;
+    }
+
+    .chat-body,
+    .code-box pre,
+    .kb-scroll {
+      max-height: none !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+      background: #FFFFFF !important;
+    }
+
+    .msg,
+    .msg-user,
+    .msg-bot,
+    .kv-box,
+    .action-box,
+    .trace-panel,
+    .trace-step,
+    .doc-item,
+    .code-box,
+    .code-head,
+    .code-box pre {
+      background: #FFFFFF !important;
+      color: #000000 !important;
+      border-color: #666666 !important;
+    }
+
+    .msg,
+    .kv-box,
+    .action-box,
+    .trace-panel,
+    .doc-item,
+    .kb-table tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .code-box pre {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+    }
+
+    .table-wrap {
+      overflow: visible !important;
+      border-color: #666666 !important;
+    }
+
+    .kb-table {
+      min-width: 0 !important;
+      width: 100% !important;
+    }
+
+    .kb-table th {
+      background: #F2F2F2 !important;
+      color: #000000 !important;
+    }
+
+    .tab-panel.active {
+      display: flex !important;
+    }
+
+    .tab-panel[hidden] {
+      display: none !important;
+    }
+  }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand-wrap">
@@ -1065,7 +1352,7 @@
           <path d="M12 22V12" />
         </svg>
       </div>
-      <div>
+      <div class="brand-copy">
         <div class="brand-title">Northwind Roasters</div>
         <div class="brand-sub">AI Support &amp; Order Triage Desk</div>
       </div>
@@ -1091,12 +1378,12 @@
   </div>
 </header>
 
-<main class="workspace">
+<main class="workspace" id="main-content" tabindex="-1">
   <section class="sheet" aria-labelledby="chatHeading">
     <div class="sheet-head">
       <div class="sheet-head-copy">
         <h1 class="sheet-title" id="chatHeading">Customer Support &amp; Order Triage</h1>
-        <p class="sheet-sub">Query live orders (#NW-4821 to #NW-4824), catalog SKUs, return policies, wholesale leads, or security guardrails.</p>
+        <p class="sheet-sub">Query simulated store orders (#NW-4821 to #NW-4824), catalog SKUs, return policies, wholesale leads, or security guardrails.</p>
       </div>
       <button type="button" class="btn" id="btnReset">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1170,7 +1457,7 @@
     </div>
 
     <div class="inspector-body">
-      <div id="panel-triage" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-triage">
+      <div id="panel-triage" class="tab-panel active" role="tabpanel" tabindex="0" aria-labelledby="tab-btn-triage">
         <div class="kv-grid">
           <div class="kv-box">
             <div class="kv-k">Detected Intent</div>
@@ -1246,7 +1533,7 @@
         </div>
       </div>
 
-      <div id="panel-json" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-json">
+      <div id="panel-json" class="tab-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-btn-json" hidden>
         <div class="code-box">
           <div class="code-head">
             <span class="mono">POST /webhook/triage</span>
@@ -1261,7 +1548,7 @@
         </div>
       </div>
 
-      <div id="panel-kb" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-kb">
+      <div id="panel-kb" class="tab-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-btn-kb" hidden>
         <div class="kb-scroll" id="kbContainer">
           <div class="kb-state-box" id="kbLoadingState">
             <div class="skeleton-status">Loading grounded store catalog, orders, and policies...</div>
@@ -1272,7 +1559,7 @@
         </div>
       </div>
 
-      <div id="panel-arch" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-arch">
+      <div id="panel-arch" class="tab-panel" role="tabpanel" tabindex="0" aria-labelledby="tab-btn-arch" hidden>
         <div class="doc-list">
           <article class="doc-item">
             <h3>1. Pre-LLM Deterministic Security Gate</h3>
@@ -1297,7 +1584,7 @@
 </main>
 
 <footer class="footer-note">
-  <div>Built by <strong>Joshua Pili</strong> | Cloudflare Workers + Gemini 3.6 Flash (failover: Gemini 3.5 Flash Lite) | Native edge rate limiting (25 req/min).</div>
+  <div>Synthetic Northwind store fixtures | Built by <strong>Joshua Pili</strong> | Cloudflare Workers + Gemini 3.6 Flash (failover: Gemini 3.5 Flash Lite) | Native edge rate limiting (25 req/min).</div>
   <div class="footer-links">
     <a href="https://github.com/JPili/ecom-ai-triage-agent" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
     <a href="https://jpili.github.io/" target="_blank" rel="noopener noreferrer">Back to Portfolio</a>
@@ -1305,22 +1592,58 @@
 </footer>
 
 <script>
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CLIENT_TIMEOUT_MS = 25000;
 const chatHistory = [];
 const DEFAULT_INSPECTOR_SUB = 'Structured JSON webhook payload for downstream ticketing queues and ERP/CRM workflows.';
 let busy = false;
 let turnCount = 0;
 let sessionEpoch = 0;
+let kbEpoch = 0;
 let activeController = null;
-let slowNoticeTimer = null;
 let copyResetTimer = null;
 let lastPromptText = '';
 let healthModelSummary = 'gemini-3.6-flash (failover: gemini-3.5-flash-lite)';
 let rateLimitMax = 25;
 
-function esc(value) {
-  return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function(ch) {
-    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+function createEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  return el;
+}
+
+function createSvgIcon(width, height, pathDefs) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  pathDefs.forEach(function(d) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
   });
+  return svg;
+}
+
+function createPill(text, extraClass) {
+  return createEl('span', extraClass ? 'pill ' + extraClass : 'pill', text);
+}
+
+function createProseEl(text) {
+  const prose = createEl('div', 'msg-prose');
+  const lines = String(text === null || text === undefined ? '' : text).split('\n');
+  lines.forEach(function(line, idx) {
+    if (idx > 0) prose.appendChild(document.createElement('br'));
+    prose.appendChild(document.createTextNode(line));
+  });
+  return prose;
 }
 
 function showBanner(msg, allowRetry) {
@@ -1339,52 +1662,82 @@ function clearBanner() {
   retryBtn.style.display = 'none';
 }
 
-function createWelcomeHtml() {
-  return (
-    '<div class="msg msg-bot">' +
-      '<div class="msg-prose">Welcome to Northwind Roasters &amp; Gear support. Ask about orders (#NW-4821 through #NW-4824), catalog products, return policies, wholesale leads, or test a prompt-injection guardrail. Every reply updates the structured triage ledger and webhook JSON on the right.</div>' +
-      '<div class="provenance-strip">' +
-        '<div class="provenance-sources">' +
-          '<span class="pill pill-ok">' +
-            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>' +
-            '<span>Grounded Retrieval Active</span>' +
-          '</span>' +
-        '</div>' +
-        '<span class="provenance-runtime mono">Zero-login edge demo</span>' +
-      '</div>' +
-    '</div>'
+function createWelcomeEl() {
+  const msg = createEl('div', 'msg msg-bot');
+  msg.appendChild(
+    createEl(
+      'div',
+      'msg-prose',
+      'Welcome to Northwind Roasters & Gear support (synthetic store demo). Ask about simulated orders (#NW-4821 through #NW-4824), catalog products, return policies, wholesale leads, or test a prompt-injection guardrail. Every reply updates the structured triage ledger and webhook JSON on the right.'
+    )
   );
+  const strip = createEl('div', 'provenance-strip');
+  const sources = createEl('div', 'provenance-sources');
+  const pill = createEl('span', 'pill pill-ok');
+  pill.appendChild(createSvgIcon(12, 12, ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10']));
+  pill.appendChild(createEl('span', '', 'Grounded Retrieval Active'));
+  sources.appendChild(pill);
+  strip.appendChild(sources);
+  strip.appendChild(createEl('span', 'provenance-runtime mono', 'Zero-login edge demo'));
+  msg.appendChild(strip);
+  return msg;
 }
 
 function renderWelcome() {
   const body = document.getElementById('chatBody');
-  body.innerHTML = createWelcomeHtml();
+  body.replaceChildren(createWelcomeEl());
 }
 
-function appendMessage(role, text, footerHtml, extraClass) {
+function appendMessage(role, text, footerNode, extraClass) {
   const body = document.getElementById('chatBody');
-  const div = document.createElement('div');
-  div.className = 'msg ' + (role === 'user' ? 'msg-user' : 'msg-bot') + (extraClass ? ' ' + extraClass : '');
-  div.innerHTML = '<div class="msg-prose">' + esc(text).replace(/\n/g, '<br>') + '</div>' + (footerHtml || '');
+  const div = createEl(
+    'div',
+    'msg ' + (role === 'user' ? 'msg-user' : 'msg-bot') + (extraClass ? ' ' + extraClass : '')
+  );
+  div.appendChild(createProseEl(text));
+  if (footerNode) {
+    div.appendChild(footerNode);
+  }
   body.appendChild(div);
   body.scrollTop = body.scrollHeight;
   return div;
 }
 
+function createErrorProvenanceEl(badgeText, runtimeText) {
+  const strip = createEl('div', 'provenance-strip');
+  strip.appendChild(createPill(badgeText, 'pill-danger'));
+  strip.appendChild(createEl('span', 'provenance-runtime mono', runtimeText));
+  return strip;
+}
+
 function appendLoadingSkeleton() {
   const body = document.getElementById('chatBody');
-  const el = document.createElement('div');
-  el.className = 'skeleton-card';
+  const el = createEl('div', 'skeleton-card');
   el.id = 'activeSkeleton';
   el.setAttribute('aria-live', 'polite');
-  el.innerHTML =
-    '<div class="skeleton-status">' +
-      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>' +
-      '<span id="skeletonStatusText">Checking policy guardrails &amp; querying Gemini 3.6 Flash...</span>' +
-    '</div>' +
-    '<div class="skeleton-line w-90"></div>' +
-    '<div class="skeleton-line w-70"></div>' +
-    '<div class="skeleton-line w-45"></div>';
+
+  const status = createEl('div', 'skeleton-status');
+  status.appendChild(
+    createSvgIcon(15, 15, [
+      'M12 2v4',
+      'm16.2 7.8 2.9-2.9',
+      'M18 12h4',
+      'm16.2 16.2 2.9 2.9',
+      'M12 18v4',
+      'm4.9 19.1 2.9-2.9',
+      'M2 12h4',
+      'm4.9 4.9 2.9 2.9'
+    ])
+  );
+  const statusText = createEl('span', '', 'Checking policy guardrails & querying Gemini 3.6 Flash...');
+  statusText.id = 'skeletonStatusText';
+  status.appendChild(statusText);
+
+  el.appendChild(status);
+  el.appendChild(createEl('div', 'skeleton-line w-90'));
+  el.appendChild(createEl('div', 'skeleton-line w-70'));
+  el.appendChild(createEl('div', 'skeleton-line w-45'));
+
   body.appendChild(el);
   body.scrollTop = body.scrollHeight;
   return el;
@@ -1535,8 +1888,8 @@ function updatePipelineTrace(m) {
 function resetInspector() {
   document.getElementById('outIntent').textContent = 'awaiting_message';
   document.getElementById('outOrder').textContent = 'NONE';
-  document.getElementById('outEscalation').innerHTML = '<span class="pill">Idle</span>';
-  document.getElementById('outGuardrail').innerHTML = '<span class="pill pill-ok">Armed</span>';
+  document.getElementById('outEscalation').replaceChildren(createPill('Idle'));
+  document.getElementById('outGuardrail').replaceChildren(createPill('Armed', 'pill-ok'));
 
   const actionBox = document.getElementById('actionBox');
   actionBox.className = 'action-box';
@@ -1544,7 +1897,7 @@ function resetInspector() {
   document.getElementById('outAction').textContent =
     'Send a customer message or pick a scenario on the left to inspect grounded retrieval, policy verification, and webhook routing.';
 
-  document.getElementById('outSources').innerHTML = '<span class="pill">None yet</span>';
+  document.getElementById('outSources').replaceChildren(createPill('None yet'));
   resetPipelineTrace();
   document.getElementById('outModel').textContent = healthModelSummary;
   document.getElementById('outPerf').textContent = 'Ready';
@@ -1583,20 +1936,21 @@ function updateInspector(data) {
   document.getElementById('outOrder').textContent = orderId;
 
   const urgCls = urgency === 'high' ? 'pill-danger' : urgency === 'medium' ? 'pill-warn' : 'pill-ok';
-  let routeBadge = '<span class="pill pill-ok">Auto-Resolved</span>';
-  if (isSecurityBlock) {
-    routeBadge = '<span class="pill pill-danger">Security Blocked</span>';
-  } else if (isEscalation) {
-    routeBadge = '<span class="pill pill-warn">Escalate to Queue</span>';
-  }
-  document.getElementById('outEscalation').innerHTML =
-    '<span class="pill ' + urgCls + '">' + esc(urgency.toUpperCase()) + '</span>' + routeBadge;
+  const routePill = isSecurityBlock
+    ? createPill('Security Blocked', 'pill-danger')
+    : isEscalation
+      ? createPill('Escalate to Queue', 'pill-warn')
+      : createPill('Auto-Resolved', 'pill-ok');
+  document.getElementById('outEscalation').replaceChildren(
+    createPill(urgency.toUpperCase(), urgCls),
+    routePill
+  );
 
   const guardTriggered = guardrail !== 'NONE';
   const guardCls = isSecurityBlock ? 'pill-danger' : guardTriggered ? 'pill-warn' : 'pill-ok';
-  document.getElementById('outGuardrail').innerHTML = guardTriggered
-    ? '<span class="pill ' + guardCls + '">' + esc(guardrail) + '</span>'
-    : '<span class="pill pill-ok">Clean</span>';
+  document.getElementById('outGuardrail').replaceChildren(
+    guardTriggered ? createPill(guardrail, guardCls) : createPill('Clean', 'pill-ok')
+  );
 
   const actionBox = document.getElementById('actionBox');
   actionBox.className = 'action-box' + (isSecurityBlock ? ' state-danger' : isEscalation ? ' state-warn' : '');
@@ -1606,12 +1960,12 @@ function updateInspector(data) {
   );
 
   const sources = Array.isArray(t.grounded_sources) && t.grounded_sources.length ? t.grounded_sources : ['STORE_KB'];
-  const srcCls = isSecurityBlock ? 'pill-danger' : 'pill-ok';
-  document.getElementById('outSources').innerHTML = sources
-    .map(function(src) {
-      return '<span class="pill ' + srcCls + ' mono">' + esc(src) + '</span>';
-    })
-    .join('');
+  const srcCls = (isSecurityBlock ? 'pill-danger' : 'pill-ok') + ' mono';
+  const sourceFragment = document.createDocumentFragment();
+  sources.forEach(function(src) {
+    sourceFragment.appendChild(createPill(String(src), srcCls));
+  });
+  document.getElementById('outSources').replaceChildren(sourceFragment);
 
   updatePipelineTrace(m);
   document.getElementById('outModel').textContent = modelUsed + fallbackTag;
@@ -1633,36 +1987,31 @@ function updateInspector(data) {
   document.getElementById('outJson').textContent = JSON.stringify(w, null, 2);
 }
 
-function buildProvenanceHtml(data) {
+function buildProvenanceEl(data) {
   const t = data && data.triage ? data.triage : {};
   const m = data && data.meta ? data.meta : {};
   const sources = Array.isArray(t.grounded_sources) && t.grounded_sources.length ? t.grounded_sources : ['STORE_KB'];
   const isSecurityBlock = t.intent === 'prompt_injection_blocked';
   const isEscalation = Boolean(t.escalation_required);
 
-  const sourcePills = sources
-    .map(function(src) {
-      const cls = isSecurityBlock ? 'pill-danger' : 'pill-ok';
-      return '<span class="pill ' + cls + ' mono">' + esc(src) + '</span>';
-    })
-    .join('');
+  const strip = createEl('div', 'provenance-strip');
+  const sourcesWrap = createEl('div', 'provenance-sources');
+  const pillCls = (isSecurityBlock ? 'pill-danger' : 'pill-ok') + ' mono';
+  sources.forEach(function(src) {
+    sourcesWrap.appendChild(createPill(String(src), pillCls));
+  });
 
-  let statePill = '';
   if (isSecurityBlock) {
-    statePill = '<span class="pill pill-danger">Blocked</span>';
+    sourcesWrap.appendChild(createPill('Blocked', 'pill-danger'));
   } else if (isEscalation) {
-    statePill = '<span class="pill pill-warn">Escalated</span>';
+    sourcesWrap.appendChild(createPill('Escalated', 'pill-warn'));
   }
 
   const modelLabel = String(m.model_used || 'unknown') + (m.fallback_used ? ' (failover)' : '');
   const latencyLabel = Number.isFinite(Number(m.latency_ms)) ? Number(m.latency_ms) + 'ms' : '-';
-
-  return (
-    '<div class="provenance-strip">' +
-      '<div class="provenance-sources">' + sourcePills + statePill + '</div>' +
-      '<span class="provenance-runtime mono">' + esc(modelLabel) + ' | ' + esc(latencyLabel) + '</span>' +
-    '</div>'
-  );
+  strip.appendChild(sourcesWrap);
+  strip.appendChild(createEl('span', 'provenance-runtime mono', modelLabel + ' | ' + latencyLabel));
+  return strip;
 }
 
 async function sendPrompt(rawText) {
@@ -1677,15 +2026,16 @@ async function sendPrompt(rawText) {
   clearBanner();
   lastPromptText = clean;
   const epoch = sessionEpoch;
-  activeController = new AbortController();
+  const controller = new AbortController();
+  activeController = controller;
+  let timedOut = false;
 
-  appendMessage('user', clean, '');
+  appendMessage('user', clean, null);
   document.getElementById('chatInput').value = '';
   setBusy(true);
   appendLoadingSkeleton();
 
-  clearTimeout(slowNoticeTimer);
-  slowNoticeTimer = setTimeout(function() {
+  const localSlowTimer = setTimeout(function() {
     if (epoch !== sessionEpoch) return;
     const statusEl = document.getElementById('skeletonStatusText');
     if (statusEl) {
@@ -1693,11 +2043,17 @@ async function sendPrompt(rawText) {
     }
   }, 4000);
 
+  const localTimeoutTimer = setTimeout(function() {
+    if (epoch !== sessionEpoch) return;
+    timedOut = true;
+    controller.abort();
+  }, CLIENT_TIMEOUT_MS);
+
   try {
     const resp = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: activeController.signal,
+      signal: controller.signal,
       body: JSON.stringify({ message: clean, history: chatHistory })
     });
 
@@ -1723,7 +2079,7 @@ async function sendPrompt(rawText) {
       appendMessage(
         'bot',
         errMsg,
-        '<div class="provenance-strip"><span class="pill pill-danger">HTTP ' + esc(resp.status) + '</span><span class="provenance-runtime mono">Request not applied</span></div>',
+        createErrorProvenanceEl('HTTP ' + resp.status, 'Request not applied'),
         'msg-error'
       );
       return;
@@ -1740,25 +2096,33 @@ async function sendPrompt(rawText) {
       if (chatHistory.length > 6) chatHistory.splice(0, chatHistory.length - 6);
     }
 
-    appendMessage('bot', data.triage.customer_reply || '', buildProvenanceHtml(data));
+    appendMessage('bot', data.triage.customer_reply || '', buildProvenanceEl(data));
     updateInspector(data);
   } catch (err) {
-    if (epoch !== sessionEpoch || (err && err.name === 'AbortError')) {
+    if (epoch !== sessionEpoch) {
+      return;
+    }
+    if (err && err.name === 'AbortError' && !timedOut) {
       return;
     }
     removeLoadingSkeleton();
-    const netMsg = 'Network error reaching the live Worker API. Check your connection and retry.';
+    const netMsg = timedOut
+      ? 'Request timed out waiting for the triage API. Please retry in a moment.'
+      : 'Network error reaching the live Worker API. Check your connection and retry.';
     showBanner(netMsg, true);
     appendMessage(
       'bot',
       netMsg,
-      '<div class="provenance-strip"><span class="pill pill-danger">Network Error</span><span class="provenance-runtime mono">Retry available</span></div>',
+      createErrorProvenanceEl(timedOut ? 'Timeout' : 'Network Error', 'Retry available'),
       'msg-error'
     );
   } finally {
-    clearTimeout(slowNoticeTimer);
+    clearTimeout(localSlowTimer);
+    clearTimeout(localTimeoutTimer);
     if (epoch === sessionEpoch) {
-      activeController = null;
+      if (activeController === controller) {
+        activeController = null;
+      }
       removeLoadingSkeleton();
       setBusy(false);
     }
@@ -1767,7 +2131,6 @@ async function sendPrompt(rawText) {
 
 function resetSession() {
   sessionEpoch += 1;
-  clearTimeout(slowNoticeTimer);
   if (activeController) {
     activeController.abort();
     activeController = null;
@@ -1795,7 +2158,9 @@ function activateTab(tabName, moveFocus) {
     }
   });
   document.querySelectorAll('.tab-panel').forEach(function(panel) {
-    panel.classList.toggle('active', panel.id === 'panel-' + tabName);
+    const isActive = panel.id === 'panel-' + tabName;
+    panel.classList.toggle('active', isActive);
+    panel.hidden = !isActive;
   });
 }
 
@@ -1833,96 +2198,154 @@ async function loadHealth() {
   }
 }
 
+function buildKbLoadingEl() {
+  const box = createEl('div', 'kb-state-box');
+  box.appendChild(createEl('div', 'skeleton-status', 'Loading grounded store catalog, orders, and policies...'));
+  box.appendChild(createEl('div', 'skeleton-line w-90'));
+  box.appendChild(createEl('div', 'skeleton-line w-70'));
+  box.appendChild(createEl('div', 'skeleton-line w-45'));
+  return box;
+}
+
+function buildKbSection(headingText, regionLabel, headers, buildRowFn, rows) {
+  const section = document.createElement('div');
+  section.appendChild(createEl('h3', 'sub-heading', headingText));
+
+  const wrap = createEl('div', 'table-wrap');
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', regionLabel);
+
+  const table = createEl('table', 'kb-table');
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  headers.forEach(function(label) {
+    headRow.appendChild(createEl('th', '', label));
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  rows.forEach(function(item) {
+    tbody.appendChild(buildRowFn(item));
+  });
+  table.appendChild(tbody);
+
+  wrap.appendChild(table);
+  section.appendChild(wrap);
+  return section;
+}
+
 async function loadKb() {
+  const reqEpoch = ++kbEpoch;
   const container = document.getElementById('kbContainer');
-  container.innerHTML =
-    '<div class="kb-state-box">' +
-      '<div class="skeleton-status">Loading grounded store catalog, orders, and policies...</div>' +
-      '<div class="skeleton-line w-90"></div>' +
-      '<div class="skeleton-line w-70"></div>' +
-      '<div class="skeleton-line w-45"></div>' +
-    '</div>';
+  container.replaceChildren(buildKbLoadingEl());
 
   try {
     const resp = await fetch('/api/kb');
+    if (reqEpoch !== kbEpoch) return;
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const ct = resp.headers.get('content-type') || '';
     if (!ct.includes('application/json')) throw new Error('Invalid KB response');
     const kb = await resp.json();
+    if (reqEpoch !== kbEpoch) return;
 
     const orders = Object.values(kb.orders || {});
     const products = Array.isArray(kb.products) ? kb.products : [];
     const policies = Array.isArray(kb.policies) ? kb.policies : [];
 
-    const orderRows = orders
-      .map(function(o) {
+    const ordersSection = buildKbSection(
+      'Simulated Orders (' + orders.length + ' Records)',
+      'Simulated Orders',
+      ['Order', 'Customer & Items', 'Status'],
+      function(o) {
+        const tr = document.createElement('tr');
+        const tdId = createEl('td', 'mono');
+        tdId.appendChild(createEl('strong', '', o.order_id));
+
+        const tdCust = document.createElement('td');
+        tdCust.appendChild(createEl('strong', '', o.customer));
         const itemsText = (Array.isArray(o.items) ? o.items : [])
           .map(function(it) {
-            return esc(it.sku) + ' ($' + esc(it.total_usd) + ')';
+            return String(it.sku || '') + ' ($' + String(it.total_usd || '') + ')';
           })
           .join(', ');
-        return (
-          '<tr>' +
-            '<td class="mono"><strong>' + esc(o.order_id) + '</strong></td>' +
-            '<td><strong>' + esc(o.customer) + '</strong><div class="td-sub mono">' + itemsText + '</div></td>' +
-            '<td>' + esc(o.status) + '<div class="td-sub">' + esc(o.eta) + '</div></td>' +
-          '</tr>'
-        );
-      })
-      .join('');
+        tdCust.appendChild(createEl('div', 'td-sub mono', itemsText));
 
-    const productRows = products
-      .map(function(p) {
-        return (
-          '<tr>' +
-            '<td class="mono"><strong>' + esc(p.sku) + '</strong></td>' +
-            '<td><strong>' + esc(p.name) + '</strong><div class="td-sub">' + esc(p.specs) + '</div></td>' +
-            '<td class="mono tnum">$' + esc(p.price_usd) + '</td>' +
-          '</tr>'
-        );
-      })
-      .join('');
+        const tdStatus = createEl('td', '', o.status);
+        tdStatus.appendChild(createEl('div', 'td-sub', o.eta));
 
-    const policyRows = policies
-      .map(function(p) {
-        return (
-          '<tr>' +
-            '<td class="mono"><strong>' + esc(p.doc_id) + '</strong></td>' +
-            '<td><strong>' + esc(p.title) + ':</strong> ' + esc(p.body) + '</td>' +
-          '</tr>'
-        );
-      })
-      .join('');
+        tr.appendChild(tdId);
+        tr.appendChild(tdCust);
+        tr.appendChild(tdStatus);
+        return tr;
+      },
+      orders
+    );
 
-    container.innerHTML =
-      '<div>' +
-        '<h3 class="sub-heading">Simulated Orders (' + esc(orders.length) + ' Records)</h3>' +
-        '<div class="table-wrap" tabindex="0" role="region" aria-label="Simulated Orders">' +
-          '<table class="kb-table"><thead><tr><th>Order</th><th>Customer &amp; Items</th><th>Status</th></tr></thead><tbody>' + orderRows + '</tbody></table>' +
-        '</div>' +
-      '</div>' +
-      '<div>' +
-        '<h3 class="sub-heading">Product Catalog (' + esc(products.length) + ' SKUs)</h3>' +
-        '<div class="table-wrap" tabindex="0" role="region" aria-label="Product Catalog">' +
-          '<table class="kb-table"><thead><tr><th>SKU</th><th>Product &amp; Specs</th><th>Price</th></tr></thead><tbody>' + productRows + '</tbody></table>' +
-        '</div>' +
-      '</div>' +
-      '<div>' +
-        '<h3 class="sub-heading">Grounded Store Policies (' + esc(policies.length) + ' Rules)</h3>' +
-        '<div class="table-wrap" tabindex="0" role="region" aria-label="Store Policies">' +
-          '<table class="kb-table"><thead><tr><th>Doc ID</th><th>Policy Rule</th></tr></thead><tbody>' + policyRows + '</tbody></table>' +
-        '</div>' +
-      '</div>';
+    const productsSection = buildKbSection(
+      'Product Catalog (' + products.length + ' SKUs)',
+      'Product Catalog',
+      ['SKU', 'Product & Specs', 'Price'],
+      function(p) {
+        const tr = document.createElement('tr');
+        const tdSku = createEl('td', 'mono');
+        tdSku.appendChild(createEl('strong', '', p.sku));
+
+        const tdName = document.createElement('td');
+        tdName.appendChild(createEl('strong', '', p.name));
+        tdName.appendChild(createEl('div', 'td-sub', p.specs));
+
+        const tdPrice = createEl('td', 'mono tnum', '$' + String(p.price_usd || ''));
+
+        tr.appendChild(tdSku);
+        tr.appendChild(tdName);
+        tr.appendChild(tdPrice);
+        return tr;
+      },
+      products
+    );
+
+    const policiesSection = buildKbSection(
+      'Grounded Store Policies (' + policies.length + ' Rules)',
+      'Store Policies',
+      ['Doc ID', 'Policy Rule'],
+      function(p) {
+        const tr = document.createElement('tr');
+        const tdDoc = createEl('td', 'mono');
+        tdDoc.appendChild(createEl('strong', '', p.doc_id));
+
+        const tdRule = document.createElement('td');
+        tdRule.appendChild(createEl('strong', '', String(p.title || '') + ': '));
+        tdRule.appendChild(document.createTextNode(String(p.body || '')));
+
+        tr.appendChild(tdDoc);
+        tr.appendChild(tdRule);
+        return tr;
+      },
+      policies
+    );
+
+    container.replaceChildren(ordersSection, productsSection, policiesSection);
   } catch {
-    container.innerHTML =
-      '<div class="kb-state-box" role="alert">' +
-        '<div>Could not load the Store Knowledge Base from /api/kb. Check your network connection and retry.</div>' +
-        '<div><button type="button" class="btn" id="btnRetryKb">Retry KB Load</button></div>' +
-      '</div>';
-    const retryBtn = document.getElementById('btnRetryKb');
-    if (retryBtn) {
-      retryBtn.addEventListener('click', loadKb);
-    }
+    if (reqEpoch !== kbEpoch) return;
+    const errBox = createEl('div', 'kb-state-box');
+    errBox.setAttribute('role', 'alert');
+    errBox.appendChild(
+      createEl(
+        'div',
+        '',
+        'Could not load the Store Knowledge Base from /api/kb. Check your network connection and retry.'
+      )
+    );
+    const btnWrap = document.createElement('div');
+    const retryBtn = createEl('button', 'btn', 'Retry KB Load');
+    retryBtn.type = 'button';
+    retryBtn.id = 'btnRetryKb';
+    retryBtn.addEventListener('click', loadKb);
+    btnWrap.appendChild(retryBtn);
+    errBox.appendChild(btnWrap);
+    container.replaceChildren(errBox);
   }
 }
 
